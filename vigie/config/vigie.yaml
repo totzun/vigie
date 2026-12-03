@@ -41,17 +41,19 @@ sources:
   boamp:
     actif: true
     # Jours récupérés au premier lancement, puis chevauchement à chaque collecte
-    historique_jours: 30
+    historique_jours: 90
     chevauchement_jours: 3
 
   ted:
     actif: true
-    historique_jours: 30
+    historique_jours: 90
     chevauchement_jours: 3
     pays: ["FRA"]
-    # Codes CPV interrogés côté TED (les sous-codes sont inclus par TED)
-    cpv: ["71200000", "71210000", "71220000", "71221000", "71222000", "71223000",
-          "71230000", "71240000", "71250000", "71400000", "71410000", "71420000"]
+    # Codes CPV interrogés côté TED (les sous-codes sont inclus par TED). On ratisse
+    # large — 71000000 couvre architecture ET ingénierie, car beaucoup d'acheteurs
+    # (bailleurs sociaux notamment) classent la MOE en « services d'ingénierie » —
+    # puis le périmètre ci-dessus fait le tri (CPV 712/714 ou mots-clés MOE).
+    cpv: ["71000000", "71200000", "71300000", "71400000", "71500000"]
 
   decp:
     # Données essentielles de la commande publique (attributions : titulaires, montants,
