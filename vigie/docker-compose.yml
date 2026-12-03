@@ -1,0 +1,22 @@
+services:
+  vigie:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+      - ./config:/app/config:ro
+    ports:
+      - "127.0.0.1:8000:8000"     # exposé en local seulement ; Caddy s'occupe du HTTPS
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [vigie]
+
+volumes:
+  caddy_data:

@@ -1,0 +1,5 @@
+# Remplacez par votre nom de domaine (ex. veille.monagence.fr), pointé vers l'IP du serveur.
+# Caddy obtient et renouvelle seul le certificat HTTPS.
+veille.exemple.fr {
+    reverse_proxy vigie:8000
+}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block titre %}{{ "Appels d'offres" if type_ == 'appel' else "Attributions" }}{% endblock %}
+{% block contenu %}
+<div class="tete">
+  <div>
+    <div class="surtitre">{{ "Appels d'offres" if type_ == 'appel' else "Attributions" }}</div>
+    <h1>{{ "Les consultations ouvertes." if type_ == 'appel' else "Qui gagne, à quel prix." }}</h1>
+  </div>
+  <a class="btn" href="{{ export }}">Exporter en CSV</a>
+</div>
+
+<form class="filtres" method="get">
+  <label class="large">Recherche<input type="search" name="q" value="{{ filtres.q }}" placeholder="école, réhabilitation, Lyon…"></label>
+  <label>Région
+    <select name="region"><option value="">Toutes</option>
+      {% for r in REGIONS %}<option {{ 'selected' if filtres.region == r }}>{{ r }}</option>{% endfor %}
+    </select></label>
+  <label>Département
+    <select name="dept"><option value="">Tous</option>
+      {% for code, nom in DEPARTEMENTS.items() %}<option value="{{ code }}" {{ 'selected' if filtres.dept == code }}>{{ code }} · {{ nom }}</option>{% endfor %}
+    </select></label>
+  <label>Source
+    <select name="source"><option value="">Toutes</option>
+      {% for v, l in [('boamp','BOAMP'),('ted','TED / JOUE'),('decp','DECP'),('atexo','Profils acheteurs'),('demo','Démo')] %}
+      <option value="{{ v }}" {{ 'selected' if filtres.source == v }}>{{ l }}</option>{% endfor %}
+    </select></label>
+  {% if type_ == 'appel' %}
+  <label>Statut
+    <select name="statut">
+      <option value="en_cours" {{ 'selected' if filtres.statut == 'en_cours' }}>En cours</option>
+      <option value="clos" {{ 'selected' if filtres.statut == 'clos' }}>Clos</option>
+      <option value="tous" {{ 'selected' if filtres.statut == 'tous' }}>Tous</option>
+    </select></label>
+  {% endif %}
+  <label>Ma veille
+    <select name="corresp">
+      <option value="">Tout afficher</option>
+      <option value="oui" {{ 'selected' if filtres.corresp == 'oui' }}>Au moins un critère</option>
+      <option value="forte" {{ 'selected' if filtres.corresp == 'forte' }}>Tous mes critères</option>
+    </select></label>
+  <label>Tri
+    <select name="tri">
+      <option value="">Par défaut</option>
+      <option value="limite" {{ 'selected' if filtres.tri == 'limite' }}>Date limite</option>
+      <option value="recent" {{ 'selected' if filtres.tri == 'recent' }}>Plus récents</option>
+      <option value="montant" {{ 'selected' if filtres.tri == 'montant' }}>Montant</option>
+    </select></label>
+  <button class="btn noir" type="submit">Filtrer</button>
+</form>
+
+<p class="compteur">{{ total|nombre }} résultat{{ 's' if total > 1 }}</p>
+<div class="liste">
+  {% for a in avis %}{% include "_ligne.html" %}{% else %}<p class="vide">Aucun avis ne correspond à ces filtres.</p>{% endfor %}
+</div>
+
+{% if nb_pages > 1 %}
+<nav class="pages" aria-label="Pages">
+  {% if num_page > 1 %}<a class="btn" href="{{ lien_page(num_page - 1) }}">← Précédente</a>{% endif %}
+  <span class="btn" aria-current="page">Page {{ num_page }} / {{ nb_pages }}</span>
+  {% if num_page < nb_pages %}<a class="btn" href="{{ lien_page(num_page + 1) }}">Suivante →</a>{% endif %}
+</nav>
+{% else %}<div style="height:60px"></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block titre %}{{ a.titre[:60] }}{% endblock %}
+{% block contenu %}
+<div class="tete">
+  <div>
+    <div class="surtitre"><a href="{{ '/appels' if a.type == 'appel' else '/attributions' }}">← {{ "Appels d'offres" if a.type == 'appel' else 'Attributions' }}</a></div>
+  </div>
+</div>
+
+<div class="fiche">
+  <article class="principal">
+    <div class="bandeau">
+      <span class="mono" style="font-size:12px; text-transform:uppercase; color:var(--gris-2)">
+        {{ a.source_libelle }} · {{ LIBELLES_TYPE[a.type] }}{% if a.departements_liste %} · {{ a.departements_liste|join(', ') }}{% endif %}
+      </span>
+      {% if a.type == 'appel' and a.jours_restants is not none %}
+        {% if a.jours_restants < 0 %}<span class="badge">Clos</span>
+        {% else %}<span class="badge {{ 'urgent' if a.jours_restants <= 7 else 'noir' }}">J-{{ a.jours_restants }}</span>{% endif %}
+      {% endif %}
+    </div>
+    <div class="contenu">
+      <h1 style="font-size:clamp(24px,3vw,34px); margin-bottom:8px">{{ a.titre }}</h1>
+      <p style="margin:0 0 24px; color:var(--gris)">{{ a.acheteur or '' }}{% if a.ville %} · {{ a.ville }}{% endif %}</p>
+      <dl>
+        {% if a.type == 'appel' %}
+        <div><dt>Date limite</dt><dd>{{ a.date_limite|date_fr(true) }}</dd></div>
+        {% endif %}
+        <div><dt>Publication</dt><dd>{{ a.date_publication|date_fr }}</dd></div>
+        <div><dt>Procédure</dt><dd>{{ a.procedure or '—' }}</dd></div>
+        <div><dt>{{ 'Montant attribué' if a.type == 'attribution' else 'Montant indiqué' }}</dt><dd>{{ a.montant|euros }}</dd></div>
+        {% if a.type == 'attribution' %}<div><dt>Offres reçues</dt><dd>{{ a.offres|nombre }}</dd></div>{% endif %}
+        <div><dt>Lieu</dt><dd>{% for d in a.departements_liste %}{{ DEPARTEMENTS.get(d, d) }} ({{ d }}){{ ', ' if not loop.last }}{% else %}—{% endfor %}</dd></div>
+        <div><dt>Codes CPV</dt><dd class="mono" style="font-size:15px">{{ a.cpv or '—' }}</dd></div>
+        <div><dt>Catégorie</dt><dd style="font-size:15px">{{ a.categorie or '—' }}</dd></div>
+      </dl>
+      {% if a.titulaires %}
+      <div class="boite" style="margin-top:24px"><div class="surtitre" style="margin-bottom:6px">Lauréat{{ 's' if ';' in a.titulaires }}</div><strong>{{ a.titulaires }}</strong></div>
+      {% endif %}
+      {% if a.description %}
+      <div style="margin-top:24px"><div class="surtitre">Description</div><p style="margin:0; white-space:pre-line">{{ a.description }}</p></div>
+      {% endif %}
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:28px">
+        {% if a.url %}<a class="btn bleu" href="{{ a.url }}" target="_blank" rel="noopener">Voir l'avis d'origine ↗</a>{% endif %}
+        <form method="post" action="/avis/{{ a.uid }}/favori"><button class="btn" type="submit">{{ '★ Retirer des favoris' if a.favori else '☆ Ajouter aux favoris' }}</button></form>
+      </div>
+      {% if brut %}
+      <details style="margin-top:28px"><summary class="mono" style="cursor:pointer; font-size:13px">Données brutes de la source</summary><pre>{{ brut }}</pre></details>
+      {% endif %}
+    </div>
+  </article>
+
+  <aside class="cote">
+    <div class="boite {{ 'bleue' if a.corresp in ('forte','partielle') }}">
+      <div class="surtitre">Ma veille</div>
+      {% if a.corresp == 'aucun' %}
+        <p style="margin:0">Aucun critère défini. <a href="/veille">Régler ma veille</a></p>
+      {% else %}
+        <p style="margin:0 0 6px; font-size:20px; font-weight:700">
+          {{ {'forte':'Correspond à vos critères','partielle':'Correspondance partielle','faible':'Hors de vos critères'}[a.corresp] }}
+        </p>
+        <p class="aide" style="margin:0">{{ a.corresp_ok }} critère{{ 's' if a.corresp_ok > 1 }} sur {{ a.corresp_poses }}{% if a.corresp_detail %} : {{ a.corresp_detail|join(' · ') }}{% endif %}.<br>Mesure l'adéquation avec vos critères, pas vos chances de gagner.</p>
+      {% endif %}
+    </div>
+    <div class="boite">
+      <div class="surtitre">Note interne</div>
+      <form method="post" action="/avis/{{ a.uid }}/favori">
+        <input type="hidden" name="action" value="note">
+        <label class="sr" for="note">Note</label>
+        <textarea id="note" name="note" placeholder="Go / no go, partenaires à contacter…">{{ a.note or '' }}</textarea>
+        <button class="btn noir" type="submit" style="margin-top:10px">Enregistrer</button>
+      </form>
+    </div>
+    {% if a.autres_sources %}
+    <div class="boite">
+      <div class="surtitre">Aussi publié sur</div>
+      {% for o in a.autres_sources %}<p style="margin:6px 0"><a href="/avis/{{ o.uid }}">{{ o.source_libelle }}</a> — {{ o.date_publication|date_fr }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    <div class="boite"><div class="surtitre">Pourquoi cet avis</div><p style="margin:0">{{ a.raison or '—' }}</p></div>
+  </aside>
+</div>
+{% endblock %}

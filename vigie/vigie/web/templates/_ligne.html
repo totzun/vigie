@@ -1,0 +1,32 @@
+{# Une ligne d'avis : `a` = avis enrichi #}
+<div class="ligne">
+  <div class="corps">
+    <div class="meta">
+      <span class="badge source">{{ a.source_libelle }}</span>
+      {% if a.departements_liste %}<span>{{ a.departements_liste|join(', ') }}{% if a.regions %} · {{ a.regions|join(', ') }}{% endif %}</span>{% endif %}
+      {% if a.procedure %}<span>· {{ a.procedure }}</span>{% endif %}
+      {% if a.corresp == 'forte' %}<span class="badge forte">Correspond</span>
+      {% elif a.corresp == 'partielle' %}<span class="badge partielle">Correspondance partielle</span>{% endif %}
+      {% if a.favori %}<span class="badge noir">★ Favori</span>{% endif %}
+    </div>
+    <a class="titre" href="/avis/{{ a.uid }}">{{ a.titre }}</a>
+    <div class="sous">
+      {{ [a.acheteur, a.ville if a.ville and a.ville not in (a.acheteur or '') else None]|select|join(' · ') }}
+      {% if a.titulaires %}<br>Lauréat : {{ a.titulaires }}{% endif %}
+    </div>
+  </div>
+  <div class="chiffres-ligne">
+    {% if a.type == 'appel' %}
+      <div><div class="k">Date limite</div><div class="v">{{ a.date_limite|date_fr }}</div></div>
+      <div><div class="k">Délai</div><div class="v">
+        {% if a.jours_restants is none %}—
+        {% elif a.jours_restants < 0 %}<span class="badge">Clos</span>
+        {% else %}<span class="badge {{ 'urgent' if a.jours_restants <= 7 else 'noir' }}">J-{{ a.jours_restants }}</span>{% endif %}
+      </div></div>
+    {% else %}
+      <div><div class="k">Montant</div><div class="v">{{ a.montant|euros }}</div></div>
+      <div><div class="k">Offres</div><div class="v">{{ a.offres|nombre }}</div></div>
+      <div><div class="k">Le</div><div class="v">{{ a.date_publication|date_fr }}</div></div>
+    {% endif %}
+  </div>
+</div>

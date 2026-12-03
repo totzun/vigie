@@ -1,0 +1,86 @@
+# Configuration de Vigie (nom provisoire).
+# Ce fichier décide QUOI collecter et OÙ. Vos critères personnels (régions,
+# programmes, alertes) se règlent ensuite dans l'interface, page « Ma veille ».
+
+# ---------------------------------------------------------------------------
+# Périmètre : un avis n'est conservé que s'il entre dans ce périmètre.
+# ---------------------------------------------------------------------------
+perimetre:
+  # Préfixes de codes CPV (vocabulaire commun des marchés publics).
+  #   712 = services d'architecture et services connexes (dont 71221000 MOE bâtiments)
+  #   714 = urbanisme et architecture paysagère
+  cpv_prefixes: ["712", "714"]
+
+  # Mots-clés cherchés dans le titre, l'objet et les descripteurs (accents et
+  # majuscules ignorés). Un seul suffit, s'il n'est pas contredit par une exclusion.
+  mots_cles:
+    - "maitrise d'oeuvre"
+    - "maitrise d oeuvre"
+    - "moe"
+    - "architecte"
+    - "architecture"
+    - "concours restreint"
+    - "concours de maitrise"
+    - "esquisse"
+    - "programmiste"
+    - "assistance a maitrise d'ouvrage"
+
+  # Exclusions : un avis qui contient l'un de ces termes n'est retenu que par son CPV.
+  exclusions:
+    - "informatique"
+    - "logiciel"
+    - "systeme d'information"
+    - "architecture reseau"
+    - "cybersecurite"
+    - "cloud"
+
+# ---------------------------------------------------------------------------
+# Sources. Mettez `actif: false` pour en couper une.
+# ---------------------------------------------------------------------------
+sources:
+  boamp:
+    actif: true
+    # Jours récupérés au premier lancement, puis chevauchement à chaque collecte
+    historique_jours: 30
+    chevauchement_jours: 3
+
+  ted:
+    actif: true
+    historique_jours: 30
+    chevauchement_jours: 3
+    pays: ["FRA"]
+    # Codes CPV interrogés côté TED (les sous-codes sont inclus par TED)
+    cpv: ["71200000", "71210000", "71220000", "71221000", "71222000", "71223000",
+          "71230000", "71240000", "71250000", "71400000", "71410000", "71420000"]
+
+  decp:
+    # Données essentielles de la commande publique (attributions : titulaires, montants,
+    # nombre d'offres), fichier consolidé publié chaque jour sur data.gouv.fr.
+    # Le fichier fait environ 250 Mo : il n'est retéléchargé que s'il a changé.
+    actif: true
+    dataset_id: "608c055b35eb4e6ee20eb325"
+    historique_jours: 365
+
+  atexo:
+    # Profils acheteurs sur la technologie Atexo MPE. Ajoutez ou retirez des
+    # plateformes ici : il suffit de l'adresse de base.
+    actif: true
+    pause_secondes: 1.0        # politesse : une requête par seconde au plus
+    pages_max: 400             # garde-fou par plateforme (20 consultations par page)
+    plateformes:
+      - nom: "PLACE (État)"
+        url: "https://www.marches-publics.gouv.fr"
+      - nom: "Maximilien (Île-de-France)"
+        url: "https://marches.maximilien.fr"
+      - nom: "Mégalis Bretagne"
+        url: "https://marches.megalis.bretagne.bzh"
+      - nom: "Département du Rhône"
+        url: "https://marches.rhone.fr"
+      - nom: "Acheteurs de l'Ain"
+        url: "https://marchespublics.ain.fr"
+      - nom: "Aix-Marseille-Provence Métropole"
+        url: "https://marchespublics.ampmetropole.fr"
+      - nom: "Ville de Marseille"
+        url: "https://mpe.mairie-marseille.fr"
+      - nom: "Acheteurs du Nord"
+        url: "https://marchespublics596280.fr"

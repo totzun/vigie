@@ -1,0 +1,16 @@
+# Critères des ALERTES (version GitHub).
+# Un ticket GitHub est créé — et donc un e-mail de GitHub vous est envoyé — quand un
+# nouvel appel en cours remplit TOUS les critères renseignés ci-dessous.
+# Laissez une liste vide [] pour ignorer un critère.
+#
+# Astuce : réglez vos critères sur le site (page « Ma veille »), puis cliquez sur
+# « Utiliser pour les alertes » : le texte à coller ici vous est donné tout prêt.
+
+regions: []            # ex. ["Île-de-France", "Nouvelle-Aquitaine"]
+departements: []       # ex. ["33", "40"]
+mots_cles: []          # ex. ["scolaire", "crèche", "logement"]
+procedures: []         # ex. ["concours"]
+montant_min: null      # ex. 100000
+
+alertes: true          # false pour couper les alertes
+emails: []             # facultatif : e-mails en plus des tickets GitHub (nécessite SMTP)

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block titre %}Ma veille{% endblock %}
+{% block contenu %}
+<div class="tete">
+  <div><div class="surtitre">Ma veille</div><h1>Vos critères. Rien d'autre.</h1></div>
+  <p class="chapo">Chaque avis indique combien de vos critères il remplit. Les alertes partent pour les nouveaux appels qui les remplissent tous.</p>
+</div>
+{% if ok %}<p class="flash" role="status">Critères enregistrés.</p>{% endif %}
+
+<form method="post" class="grille" style="padding-top:20px">
+  <div>
+    <fieldset class="champ" style="border:0; padding:0; margin:0 0 20px">
+      <legend class="mono" style="font-size:12px; text-transform:uppercase; color:var(--gris-2); margin-bottom:8px">Régions</legend>
+      <div class="puces">
+        {% for r in REGIONS %}<label><input type="checkbox" name="regions" value="{{ r }}" {{ 'checked' if r in c.regions }}> {{ r }}</label>{% endfor %}
+      </div>
+    </fieldset>
+    <label class="champ"><span>Départements en plus (codes)</span>
+      <input name="departements" value="{{ c.departements|join(', ') }}" placeholder="ex. 33, 40, 64"></label>
+    <label class="champ"><span>Montant minimum (€ HT)</span>
+      <input name="montant_min" inputmode="numeric" value="{{ (c.montant_min|int) if c.montant_min else '' }}" placeholder="ex. 100000"></label>
+  </div>
+  <div>
+    <label class="champ"><span>Programmes et mots-clés (un par ligne)</span>
+      <textarea name="mots_cles" rows="6" placeholder="scolaire&#10;crèche&#10;logement&#10;réhabilitation">{{ c.mots_cles|join('\n') }}</textarea>
+      <span class="aide" style="text-transform:none; font-family:inherit">Un seul mot trouvé dans le titre ou la description suffit.</span></label>
+    <fieldset class="champ" style="border:0; padding:0; margin:0 0 20px">
+      <legend class="mono" style="font-size:12px; text-transform:uppercase; color:var(--gris-2); margin-bottom:8px">Procédures</legend>
+      <div class="puces">
+        {% for p in ['concours', 'adaptée', 'ouvert', 'restreint', 'négociée', 'conception-réalisation', 'accord-cadre'] %}
+        <label><input type="checkbox" name="procedures" value="{{ p }}" {{ 'checked' if p in c.procedures }}> {{ p }}</label>{% endfor %}
+      </div>
+    </fieldset>
+    <label class="champ"><span>Alertes e-mail : destinataires (un par ligne)</span>
+      <textarea name="emails" rows="3" placeholder="vous@agence.fr">{{ c.emails|join('\n') }}</textarea></label>
+    <div class="puces" style="margin-bottom:12px"><label><input type="checkbox" name="alertes" {{ 'checked' if c.alertes }}> Envoyer les alertes</label></div>
+    {% if not smtp %}<p class="aide">L'envoi d'e-mails n'est pas encore configuré sur le serveur (variables SMTP_… du fichier .env).</p>{% endif %}
+    <input type="hidden" name="procedures_autres" value="{{ c.procedures|reject('in', ['concours', 'adaptée', 'ouvert', 'restreint', 'négociée', 'conception-réalisation', 'accord-cadre'])|join(', ') }}">
+    <button class="btn bleu" type="submit">Enregistrer ma veille</button>
+  </div>
+</form>
+{% endblock %}

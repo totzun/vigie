@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block titre %}Tableau de bord{% endblock %}
+{% block contenu %}
+<div class="tete">
+  <div>
+    <div class="surtitre">Tableau de bord</div>
+    <h1>Les marchés de maîtrise d'œuvre, en un coup d'œil.</h1>
+  </div>
+  <div style="display:flex; gap:10px; flex-wrap:wrap">
+    <a class="btn bleu" href="/appels?corresp=oui">Mes appels</a>
+    <a class="btn" href="/veille">Régler ma veille</a>
+  </div>
+</div>
+
+<div class="chiffres">
+  <div><div class="n">{{ s.appels_en_cours|nombre }}</div><div class="l">appels en cours</div></div>
+  <div><div class="n">{{ s.nouveaux_7j|nombre }}</div><div class="l">nouveaux en 7 jours</div></div>
+  <div><div class="n">{{ s.attributions_12m|nombre }}</div><div class="l">attributions sur 12 mois</div></div>
+  <div><div class="n">{{ s.montant_median|euros }}</div><div class="l">montant médian attribué</div></div>
+  <div><div class="n">{{ s.offres_mediane|nombre }}</div><div class="l">offres reçues (médiane)</div></div>
+</div>
+
+<div class="grille">
+  <section>
+    <h2>{{ "Correspond à ma veille" if a_criteres else "Derniers appels en cours" }}</h2>
+    {% if not a_criteres %}<p class="aide">Réglez <a href="/veille">vos critères</a> pour ne voir ici que ce qui vous concerne.</p>{% endif %}
+    <div class="liste">
+      {% for a in pour_moi %}{% include "_ligne.html" %}{% else %}<p class="vide">Aucun appel pour l'instant.</p>{% endfor %}
+    </div>
+    <p><a href="/appels{{ '?corresp=forte' if a_criteres }}">Tous les appels →</a></p>
+  </section>
+  <section>
+    <h2>Clôturent dans les 10 jours</h2>
+    <div class="liste">
+      {% for a in bientot %}{% include "_ligne.html" %}{% else %}<p class="vide">Rien d'urgent.</p>{% endfor %}
+    </div>
+    <h2 style="margin-top:36px">Dernières attributions</h2>
+    <div class="liste">
+      {% for a in attrib %}{% include "_ligne.html" %}{% else %}<p class="vide">Aucune attribution collectée.</p>{% endfor %}
+    </div>
+    <p><a href="/attributions">Toutes les attributions →</a></p>
+  </section>
+</div>
+
+<section style="padding-bottom:60px">
+  <h2>Sources</h2>
+  <div class="defile">
+  <table class="simple">
+    <tr><th>Source</th><th>Dernière collecte</th><th>Statut</th><th>Avis en base</th></tr>
+    {% for s in sources %}
+    <tr>
+      <td>{{ s.libelle }}{% if not s.actif %} <span class="badge">désactivée</span>{% endif %}</td>
+      <td>{{ s.derniere.debut|date_fr(true) if s.derniere else 'jamais' }}</td>
+      <td>{% if s.derniere %}<span class="{{ 'ok' if s.derniere.statut in ('ok','partiel') else 'ko' }}">{{ s.derniere.statut }}</span>{% else %}—{% endif %}</td>
+      <td>{{ s.nb_avis|nombre }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+</section>
+{% endblock %}

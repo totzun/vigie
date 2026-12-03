@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block titre %}Sources{% endblock %}
+{% block contenu %}
+<div class="tete">
+  <div><div class="surtitre">Sources</div><h1>D'où viennent les avis.</h1></div>
+  <p class="chapo">Collecte automatique chaque jour à {{ heures or '—' }} h (heure de Paris). Les sources et leur périmètre se règlent dans <span class="mono">config/vigie.yaml</span>.</p>
+</div>
+{% if lance %}<p class="flash" role="status">Collecte lancée. Rechargez la page dans quelques minutes pour voir le résultat.</p>{% endif %}
+
+<div class="grille">
+  {% for s in sources %}
+  <section class="boite">
+    <div style="display:flex; justify-content:space-between; gap:10px; align-items:baseline; flex-wrap:wrap">
+      <h2 style="margin:0">{{ s.libelle }}</h2>
+      {% if s.actif %}<span class="badge forte">active</span>{% else %}<span class="badge">désactivée</span>{% endif %}
+    </div>
+    <p class="aide">{{ s.nb_avis|nombre }} avis en base.
+      {% if s.derniere %}Dernière collecte le {{ s.derniere.debut|date_fr(true) }} :
+        <span class="{{ 'ok' if s.derniere.statut in ('ok','partiel') else 'ko' }}">{{ s.derniere.statut }}</span>,
+        {{ s.derniere.lus|nombre }} lus, {{ s.derniere.retenus|nombre }} retenus, {{ s.derniere.nouveaux|nombre }} nouveaux.
+      {% else %}Jamais collectée.{% endif %}</p>
+    {% if s.derniere and s.derniere.message %}<details><summary class="mono" style="cursor:pointer; font-size:13px">Messages</summary><pre>{{ s.derniere.message }}</pre></details>{% endif %}
+    {% if s.plateformes %}<p class="aide" style="margin-bottom:0">Plateformes : {% for p in s.plateformes %}{{ p.nom }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+    {% if s.actif %}
+    <form method="post" action="/sources/collecter" style="margin-top:14px">
+      <input type="hidden" name="source" value="{{ s.nom }}">
+      <button class="btn" type="submit" {{ 'disabled' if collecte_en_cours() }}>Collecter maintenant</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+<section style="padding-bottom:60px">
+  <div style="display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:10px">
+    <h2>Historique des collectes</h2>
+    <form method="post" action="/sources/collecter"><button class="btn noir" type="submit" {{ 'disabled' if collecte_en_cours() }}>Tout collecter maintenant</button></form>
+  </div>
+  <div class="defile">
+  <table class="simple">
+    <tr><th>Début</th><th>Source</th><th>Statut</th><th>Lus</th><th>Retenus</th><th>Nouveaux</th><th>Message</th></tr>
+    {% for h in hist %}
+    <tr><td>{{ h.debut|date_fr(true) }}</td><td>{{ h.source }}</td>
+      <td class="{{ 'ok' if h.statut in ('ok','partiel') else 'ko' if h.statut == 'erreur' }}">{{ h.statut }}</td>
+      <td>{{ h.lus|nombre }}</td><td>{{ h.retenus|nombre }}</td><td>{{ h.nouveaux|nombre }}</td>
+      <td class="aide">{{ (h.message or '')[:160] }}</td></tr>
+    {% else %}<tr><td colspan="7" class="vide">Aucune collecte pour l'instant.</td></tr>{% endfor %}
+  </table>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titre %}Favoris{% endblock %}
+{% block contenu %}
+<div class="tete"><div><div class="surtitre">Favoris</div><h1>Votre sélection.</h1></div></div>
+<div class="liste" style="margin-bottom:60px">
+  {% for a in avis %}
+    {% include "_ligne.html" %}
+    {% if a.note %}<p class="aide" style="margin:-8px 0 12px">Note : {{ a.note }}</p>{% endif %}
+  {% else %}<p class="vide">Aucun favori. Ouvrez un avis et cliquez sur « Ajouter aux favoris ».</p>{% endfor %}
+</div>
+{% endblock %}
