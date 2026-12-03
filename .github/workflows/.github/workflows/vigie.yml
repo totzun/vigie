@@ -1,0 +1,107 @@
+# Vigie — collecte automatique et publication du site sur GitHub Pages.
+# Tourne deux fois par jour, et à chaque modification de la configuration.
+name: Collecte et publication
+
+on:
+  schedule:
+    - cron: "5 6,13 * * *"      # 7 h 05 et 14 h 05 à Paris l'hiver (8 h 05 et 15 h 05 l'été)
+  workflow_dispatch:            # bouton « Run workflow » dans l'onglet Actions
+  push:
+    branches: [main]
+    paths: ["config/**", "vigie/**", ".github/workflows/vigie.yml"]
+
+permissions:
+  contents: write     # sauvegarder la base dans la branche « donnees »
+  pages: write        # publier le site
+  id-token: write
+  issues: write       # alertes sous forme de tickets
+  actions: write      # garder la planification active
+
+concurrency:
+  group: vigie
+  cancel-in-progress: false
+
+jobs:
+  collecte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    env:
+      VIGIE_DATA_DIR: ${{ github.workspace }}/data
+      VIGIE_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Facultatif : alertes par e-mail en plus des tickets (Settings > Secrets > Actions)
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT || '587' }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      SMTP_FROM: ${{ secrets.SMTP_FROM }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer
+        run: pip install -r requirements.txt
+
+      - name: Récupérer la base de la dernière collecte
+        run: |
+          mkdir -p data
+          if git ls-remote --exit-code --heads origin donnees > /dev/null; then
+            git fetch --depth 1 origin donnees
+            git show origin/donnees:vigie.sqlite3.gz | gunzip > data/vigie.sqlite3
+            echo "Base récupérée : $(du -h data/vigie.sqlite3 | cut -f1)"
+          else
+            echo "Première collecte : base vide."
+          fi
+
+      - name: Fichier DECP en cache
+        uses: actions/cache@v4
+        with:
+          path: data/decp
+          key: decp-${{ github.run_id }}
+          restore-keys: decp-
+
+      - name: Tester les sources
+        run: python -m vigie doctor || true
+
+      - name: Collecter
+        run: python -m vigie collect
+
+      - name: Alléger et sauvegarder la base
+        if: always()
+        run: |
+          test -f data/vigie.sqlite3 || exit 0
+          python -m vigie purger
+          rm -rf /tmp/sauvegarde && mkdir /tmp/sauvegarde
+          gzip -c data/vigie.sqlite3 > /tmp/sauvegarde/vigie.sqlite3.gz
+          echo "Base de Vigie, réécrite à chaque collecte. Ne pas modifier à la main." > /tmp/sauvegarde/README.md
+          cd /tmp/sauvegarde
+          git init -q -b donnees
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -qm "Base du $(date -u +%F)"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" donnees
+
+      - name: Générer le site
+        run: python -m vigie export site
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploiement
+        uses: actions/deploy-pages@v4
+
+      - name: Garder la collecte planifiée active
+        # GitHub coupe les tâches planifiées d'un dépôt public après 60 jours sans activité.
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/vigie.yml/enable"
