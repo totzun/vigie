@@ -13,13 +13,25 @@ log = logging.getLogger("vigie")
 _verrou = threading.Lock()
 
 
+def empreinte(nom: str, conf: dict) -> str:
+    """Résumé des réglages qui décident de ce qu'on collecte pour une source."""
+    import hashlib
+    import json
+    version = getattr(CONNECTEURS[nom], "version", 1)
+    contenu = json.dumps([version, settings.config().get("perimetre", {}), conf], sort_keys=True, default=str)
+    return hashlib.sha1(contenu.encode()).hexdigest()[:16]
+
+
 def date_depart(cx, nom: str, conf: dict, depuis: date | None) -> date:
+    """Depuis la dernière collecte (avec chevauchement) ; tout l'historique si c'est la
+    première fois OU si le périmètre, la config de la source ou le connecteur ont changé."""
     if depuis:
         return depuis
+    complet = date.today() - timedelta(days=int(conf.get("historique_jours", 30)))
     derniere = db.derniere_collecte_reussie(cx, nom)
-    if derniere:
-        return derniere.date() - timedelta(days=int(conf.get("chevauchement_jours", 3)))
-    return date.today() - timedelta(days=int(conf.get("historique_jours", 30)))
+    if not derniere or db.lire_reglage(cx, f"empreinte_{nom}") != empreinte(nom, conf):
+        return complet
+    return derniere.date() - timedelta(days=int(conf.get("chevauchement_jours", 3)))
 
 
 def collecter_source(nom: str, depuis: date | None = None) -> dict:
@@ -43,6 +55,7 @@ def collecter_source(nom: str, depuis: date | None = None) -> dict:
                 if lus % 500 == 0:
                     cx.commit()
             statut = "partiel" if source.avertissements else "ok"
+            db.ecrire_reglage(cx, f"empreinte_{nom}", empreinte(nom, conf))
             message = "\n".join(source.avertissements[:20]) or None
         except Exception as e:  # noqa: BLE001 — on consigne toute erreur de source
             log.exception("%s : échec", nom)
