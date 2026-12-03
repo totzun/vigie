@@ -41,6 +41,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Mettre le projet à la racine (s'il a été envoyé dans un sous-dossier)
+        run: |
+          if [ ! -f requirements.txt ] && [ -f vigie/requirements.txt ]; then
+            mv vigie /tmp/projet && cp -a /tmp/projet/. . && rm -rf /tmp/projet
+            echo "PREFIXE=vigie/" >> "$GITHUB_ENV"
+            echo "Projet trouvé dans le dossier vigie/ : utilisé tel quel."
+          fi
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -89,7 +97,11 @@ jobs:
           git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" donnees
 
       - name: Générer le site
-        run: python -m vigie export site
+        run: |
+          python -m vigie export site
+          if [ -n "${PREFIXE:-}" ]; then   # lien « modifier alertes.yaml » vers le bon dossier
+            python -c "import json,os;f='site/donnees/etat.json';d=json.load(open(f));d['branche']='main/'+os.environ['PREFIXE'].rstrip('/');json.dump(d,open(f,'w'),ensure_ascii=False)"
+          fi
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
