@@ -23,6 +23,7 @@ DATAGOUV = "https://www.data.gouv.fr/api/1/datasets/{id}/"
 
 class Decp(Source):
     nom = "decp"
+    version = 2  # v2 : périmètre CPV élargi (MOE classée en ingénierie)
     libelle = "DECP (attributions)"
 
     def __init__(self, conf=None, client=None):
@@ -65,7 +66,9 @@ class Decp(Source):
         import duckdb
 
         perimetre = settings.config().get("perimetre", {})
-        prefixes = [str(p) for p in perimetre.get("cpv_prefixes", ["712"])]
+        # Large : tout le 71 (architecture + ingénierie) et les objets qui parlent de MOE ;
+        # le périmètre (CPV 712/714 ou mots-clés) fait ensuite le tri fin.
+        prefixes = ["71"] + [str(p) for p in perimetre.get("cpv_prefixes", ["712"])]
         cx = duckdb.connect()
         src = f"read_parquet('{fichier.as_posix()}')"
         colonnes = {r[0] for r in cx.execute(f"DESCRIBE SELECT * FROM {src}").fetchall()}
@@ -78,6 +81,9 @@ class Decp(Source):
 
         titulaire = col("titulaire_nom", "titulaire_denominationSociale")
         filtre_cpv = " OR ".join(f"CAST({col('codeCPV')} AS VARCHAR) LIKE '{p}%'" for p in prefixes)
+        objet = f"lower(CAST({col('objet')} AS VARCHAR))"
+        filtre_cpv += (f" OR {objet} LIKE '%oeuvre%' OR {objet} LIKE '%œuvre%'"
+                       f" OR {objet} LIKE '%architect%' OR {objet} LIKE '%moe %'")
         actuelles = f"AND {col('donneesActuelles')}" if "donneesActuelles" in colonnes else ""
         requete = f"""
             SELECT {col('uid')} AS uid,
