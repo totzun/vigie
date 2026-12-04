@@ -38,7 +38,7 @@ perimetre:
 # Site (version GitHub) : combien de temps les attributions restent affichées.
 # ---------------------------------------------------------------------------
 site:
-  attributions_jours: 1100
+  attributions_jours: 2500
 
 # ---------------------------------------------------------------------------
 # Sources. Mettez `actif: false` pour en couper une.
@@ -69,7 +69,7 @@ sources:
     dataset_id: "608c055b35eb4e6ee20eb325"
     # Profondeur des attributions récupérées : 1100 jours ≈ 3 ans. Les DECP remontent
     # à 2019 : mettez 2500 pour tout prendre (site plus lourd à charger).
-    historique_jours: 2500
+    historique_jours: 2550
 
   atexo:
     # Profils acheteurs sur la technologie Atexo MPE. Ajoutez ou retirez des
