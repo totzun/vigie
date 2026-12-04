@@ -111,26 +111,51 @@ class Boamp(Source):
         params = {"where": where, "limit": PAGE, "offset": offset, "order_by": "idweb"}
         return self.requete("GET", API, params=params).json()
 
+    def _parcourir(self, where: str, etiquette: str) -> Iterator[Avis]:
+        offset, total = 0, None
+        while True:
+            data = self._page(where, offset)
+            total = data.get("total_count", 0) if total is None else total
+            resultats = data.get("results") or []
+            for rec in resultats:
+                try:
+                    yield normaliser(rec)
+                except Exception as e:  # un avis illisible ne bloque pas la collecte
+                    self.avertir(f"avis illisible ({rec.get('idweb')}) : {e!r}")
+            offset += PAGE
+            if not resultats or offset >= total:
+                break
+            if offset > OFFSET_MAX:
+                self.avertir(f"{etiquette} : plus de {OFFSET_MAX} avis, la fin est ignorée")
+                break
+
     def collecter(self, depuis: date) -> Iterator[Avis]:
         jour = depuis
         while jour <= date.today():
-            where = f"dateparution = date'{jour.isoformat()}'"
-            offset, total = 0, None
-            while True:
-                data = self._page(where, offset)
-                total = data.get("total_count", 0) if total is None else total
-                resultats = data.get("results") or []
-                for rec in resultats:
-                    try:
-                        yield normaliser(rec)
-                    except Exception as e:  # un avis illisible ne bloque pas la collecte
-                        self.avertir(f"avis illisible ({rec.get('idweb')}) : {e!r}")
-                offset += PAGE
-                if not resultats or offset >= total:
-                    break
-                if offset > OFFSET_MAX:
-                    self.avertir(f"{jour} : plus de {OFFSET_MAX} avis, la fin est ignorée")
-                    break
+            yield from self._parcourir(f"dateparution = date'{jour.isoformat()}'", str(jour))
+            jour += timedelta(days=1)
+
+    def collecter_attributions(self, debut: date, fin: date) -> Iterator[Avis]:
+        """Historique : seulement les résultats de marché publiés entre `debut` (inclus)
+        et `fin` (exclu), filtrés côté BOAMP, par semaines (par jours si une semaine
+        dépasse la limite de pagination)."""
+        a = debut
+        while a < fin:
+            b = min(fin, a + timedelta(days=7))
+            where = (f"dateparution >= date'{a.isoformat()}' AND dateparution < date'{b.isoformat()}'"
+                     " AND nature = 'ATTRIBUTION'")
+            total = self._page(where, 0).get("total_count", 0)
+            if total > OFFSET_MAX and (b - a).days > 1:
+                yield from self.collecter_attributions_jours(a, b)
+            else:
+                yield from self._parcourir(where, f"{a} → {b}")
+            a = b
+
+    def collecter_attributions_jours(self, debut: date, fin: date) -> Iterator[Avis]:
+        jour = debut
+        while jour < fin:
+            yield from self._parcourir(f"dateparution = date'{jour.isoformat()}' AND nature = 'ATTRIBUTION'",
+                                       str(jour))
             jour += timedelta(days=1)
 
     def diagnostic(self) -> str:
