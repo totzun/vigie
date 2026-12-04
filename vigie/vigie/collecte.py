@@ -2,12 +2,15 @@
 
 import logging
 import threading
+import time
 from datetime import date, timedelta
 from difflib import SequenceMatcher
 
 from . import db, settings
 from .matching import dans_perimetre, normalise
+from .models import ATTRIBUTION
 from .sources import CONNECTEURS
+from .sources.base import ErreurSource
 
 log = logging.getLogger("vigie")
 _verrou = threading.Lock()
@@ -18,6 +21,7 @@ def empreinte(nom: str, conf: dict) -> str:
     import hashlib
     import json
     version = getattr(CONNECTEURS[nom], "version", 1)
+    conf = {k: v for k, v in conf.items() if k != "historique_attributions_jours"}  # géré à part
     contenu = json.dumps([version, settings.config().get("perimetre", {}), conf], sort_keys=True, default=str)
     return hashlib.sha1(contenu.encode()).hexdigest()[:16]
 
@@ -34,6 +38,55 @@ def date_depart(cx, nom: str, conf: dict, depuis: date | None) -> date:
     return derniere.date() - timedelta(days=int(conf.get("chevauchement_jours", 3)))
 
 
+# ---------------------------------------------------------------------------
+# Historique des attributions (BOAMP, TED) : au-delà de `historique_jours`, on remonte
+# les seuls avis d'attribution jusqu'à `historique_attributions_jours`, par tranches,
+# en mémorisant où on en est (une collecte interrompue reprend là où elle s'est arrêtée).
+# ---------------------------------------------------------------------------
+
+RATTRAPAGE_TRANCHE_JOURS = 120
+RATTRAPAGE_BUDGET_SECONDES = 25 * 60
+
+
+def rattraper_attributions(cx, nom: str, source, conf: dict, perimetre: dict) -> tuple[int, int, int]:
+    collecter = getattr(source, "collecter_attributions", None)
+    profondeur = int(conf.get("historique_attributions_jours") or 0)
+    recent = int(conf.get("historique_jours", 30))
+    if collecter is None or profondeur <= recent:
+        return 0, 0, 0
+    cible = date.today() - timedelta(days=profondeur)
+    deja = db.lire_reglage(cx, f"rattrapage_{nom}")
+    frontiere = date.fromisoformat(deja) if deja else date.today() - timedelta(days=recent)
+    lus = retenus = nouveaux = 0
+    debut_chrono = time.monotonic()
+    while frontiere > cible:
+        if time.monotonic() - debut_chrono > RATTRAPAGE_BUDGET_SECONDES:
+            log.info("%s : historique des attributions à poursuivre (atteint le %s)", nom, frontiere)
+            break
+        debut = max(cible, frontiere - timedelta(days=RATTRAPAGE_TRANCHE_JOURS))
+        log.info("%s : historique des attributions du %s au %s", nom, debut, frontiere)
+        try:
+            for avis in collecter(debut, frontiere):
+                lus += 1
+                if avis.type != ATTRIBUTION:
+                    continue
+                retenu, raison = dans_perimetre(avis, perimetre)
+                if not retenu:
+                    continue
+                retenus += 1
+                if db.upsert(cx, avis, raison):
+                    nouveaux += 1
+                if lus % 500 == 0:
+                    cx.commit()
+        except ErreurSource as e:
+            source.avertir(f"historique des attributions interrompu ({debut} → {frontiere}) : {e}")
+            break
+        frontiere = debut
+        db.ecrire_reglage(cx, f"rattrapage_{nom}", frontiere.isoformat())
+        cx.commit()
+    return lus, retenus, nouveaux
+
+
 def collecter_source(nom: str, depuis: date | None = None) -> dict:
     conf = settings.source_config(nom)
     perimetre = settings.config().get("perimetre", {})
@@ -43,6 +96,9 @@ def collecter_source(nom: str, depuis: date | None = None) -> dict:
         lus = retenus = nouveaux = 0
         try:
             depart = date_depart(cx, nom, conf, depuis)
+            if db.lire_reglage(cx, f"empreinte_{nom}") not in (None, empreinte(nom, conf)):
+                # périmètre ou réglages changés : l'historique des attributions est à refaire
+                cx.execute("DELETE FROM reglages WHERE cle=?", (f"rattrapage_{nom}",))
             log.info("%s : collecte depuis le %s", nom, depart)
             for avis in source.collecter(depart):
                 lus += 1
@@ -54,6 +110,9 @@ def collecter_source(nom: str, depuis: date | None = None) -> dict:
                     nouveaux += 1
                 if lus % 500 == 0:
                     cx.commit()
+            if depuis is None:
+                l2, r2, n2 = rattraper_attributions(cx, nom, source, conf, perimetre)
+                lus, retenus, nouveaux = lus + l2, retenus + r2, nouveaux + n2
             statut = "partiel" if source.avertissements else "ok"
             db.ecrire_reglage(cx, f"empreinte_{nom}", empreinte(nom, conf))
             message = "\n".join(source.avertissements[:20]) or None
