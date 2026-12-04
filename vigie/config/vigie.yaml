@@ -49,11 +49,16 @@ sources:
     # Jours récupérés au premier lancement, puis chevauchement à chaque collecte
     historique_jours: 90
     chevauchement_jours: 3
+    # Avis d'attribution : on remonte plus loin (≈ 3 ans), par tranches, une seule fois.
+    # Beaucoup d'acheteurs (bailleurs sociaux notamment) ne publient leurs résultats
+    # qu'au BOAMP ou au JOUE, et jamais dans les DECP.
+    historique_attributions_jours: 1100
 
   ted:
     actif: true
     historique_jours: 90
     chevauchement_jours: 3
+    historique_attributions_jours: 1100
     pays: ["FRA"]
     # Codes CPV interrogés côté TED (les sous-codes sont inclus par TED). On ratisse
     # large — 71000000 couvre architecture ET ingénierie, car beaucoup d'acheteurs
