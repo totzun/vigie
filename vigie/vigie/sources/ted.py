@@ -133,8 +133,7 @@ class Ted(Source):
                 return
             corps = {**corps, "iterationNextToken": jeton}
 
-    def collecter(self, depuis: date) -> Iterator[Avis]:
-        requete = self.requete_experte(depuis)
+    def _collecter_requete(self, requete: str) -> Iterator[Avis]:
         try:
             notices = list(self._chercher(requete, CHAMPS))
         except ErreurSource as e:
@@ -148,6 +147,17 @@ class Ted(Source):
                 yield normaliser(n)
             except Exception as e:
                 self.avertir(f"avis illisible ({n.get('publication-number')}) : {e!r}")
+
+    def collecter(self, depuis: date) -> Iterator[Avis]:
+        yield from self._collecter_requete(self.requete_experte(depuis))
+
+    def collecter_attributions(self, debut: date, fin: date) -> Iterator[Avis]:
+        """Historique : avis publiés entre `debut` (inclus) et `fin` (exclu) ; seuls les
+        avis d'attribution sont gardés."""
+        requete = self.requete_experte(debut) + f" AND publication-date<{fin:%Y%m%d}"
+        for avis in self._collecter_requete(requete):
+            if avis.type == ATTRIBUTION:
+                yield avis
 
     def diagnostic(self) -> str:
         corps = {"query": self.requete_experte(date.today().replace(day=1)),
