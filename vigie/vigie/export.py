@@ -1,7 +1,7 @@
 """Version statique (GitHub Pages) : export des données en JSON + purge de la base.
 
 Le site statique (vigie/statique/) lit deux fichiers :
-  donnees/avis.json  — appels (en cours et clos depuis 60 jours) et attributions (24 mois)
+  donnees/avis.json  — appels (en cours et clos depuis 60 jours) et attributions (≈ 3 ans, réglable dans config/vigie.yaml)
   donnees/etat.json  — date de mise à jour, état des sources, historique, critères d'alerte
 """
 
@@ -32,16 +32,23 @@ def lire_criteres_alertes(chemin: Path | None = None) -> dict | None:
         return yaml.safe_load(f) or {}
 
 
+def jours_attributions() -> int:
+    return int((settings.config().get("site") or {}).get("attributions_jours", 1100))
+
+
 def avis_a_exporter(cx) -> list[dict]:
     lignes = cx.execute(
         f"SELECT {', '.join(CHAMPS)} FROM avis WHERE "
         "(type='appel' AND (date_limite IS NULL OR substr(date_limite,1,10) >= date('now','-60 day'))) "
-        "OR (type='attribution' AND date_publication >= date('now','-730 day')) "
+        "OR (type='attribution' AND date_publication >= date('now', ?)) "
         "OR (type NOT IN ('appel','attribution') AND date_publication >= date('now','-60 day')) "
-        "ORDER BY date_publication DESC").fetchall()
+        "ORDER BY date_publication DESC", (f"-{jours_attributions()} day",)).fetchall()
     sortie = []
     for r in lignes:
         a = {k: r[k] for k in CHAMPS if r[k] not in (None, "")}
+        if r["type"] == "attribution":  # allège le fichier : champs inutiles pour l'affichage
+            for k in ("raison", "premiere_vue", "categorie" if r["source"] == "decp" else "_"):
+                a.pop(k, None)
         if a.get("description") and len(a["description"]) > 700:
             a["description"] = a["description"][:700].rsplit(" ", 1)[0] + "…"
         a["departements"] = [d for d in (r["departements"] or "").split(",") if d]
@@ -90,8 +97,8 @@ def purger() -> dict:
     with db.session() as cx:
         n1 = cx.execute("DELETE FROM avis WHERE type<>'attribution' AND "
                         "COALESCE(substr(date_limite,1,10), date_publication) < date('now','-400 day')").rowcount
-        n2 = cx.execute("DELETE FROM avis WHERE type='attribution' AND "
-                        "date_publication < date('now','-1100 day')").rowcount
+        n2 = cx.execute("DELETE FROM avis WHERE type='attribution' AND date_publication < date('now', ?)",
+                        (f"-{max(1100, jours_attributions() + 30)} day",)).rowcount
         cx.execute("DELETE FROM avis_fts WHERE uid NOT IN (SELECT uid FROM avis)")
         cx.execute("UPDATE avis SET brut=NULL WHERE brut IS NOT NULL AND premiere_vue < ?",
                    ((datetime.now(timezone.utc).replace(microsecond=0)
