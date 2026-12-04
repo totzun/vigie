@@ -5,6 +5,7 @@ POST https://api.ted.europa.eu/v3/notices/search avec une requête « experte »
 Le mode ITERATION permet de tout parcourir avec un jeton de page suivante.
 """
 
+import re
 from collections.abc import Iterator
 from datetime import date
 
@@ -24,6 +25,12 @@ CHAMPS = [
 ]
 CHAMPS_MINIMUM = ["publication-number", "publication-date", "notice-title", "notice-type",
                   "buyer-name", "classification-cpv"]
+# Titre et description donnés par l'acheteur. Indispensables pour les avis à l'ancien
+# format (jusqu'à début 2024), dont le titre TED est générique : « France-Lyon: Études
+# techniques ». Demandés à part : si l'API les refuse, on continue sans eux.
+CHAMPS_DESCRIPTIFS = ["title-proc", "description-proc", "title-lot"]
+
+TITRE_GENERIQUE = re.compile(r"^[A-ZÀ-Ý][\w'’ .-]*-[^:]{1,60}:\s")
 
 
 def multilingue(v, langue: str = "fra") -> str | None:
@@ -85,11 +92,20 @@ def normaliser(n: dict) -> Avis:
                + liste(n.get("deadline-receipt-request"))]
     limites = [x for x in limites if x]
     ville = multilingue(n.get("buyer-city"))
+    titre = multilingue(n.get("notice-title")) or "(sans titre)"
+    titre_acheteur = multilingue(n.get("title-proc")) or multilingue(n.get("title-lot"))
+    description = multilingue(n.get("description-proc"))
+    if titre_acheteur and TITRE_GENERIQUE.match(titre):
+        # ancien format : on garde « France-Lyon: Études techniques » en catégorie
+        titre, description = titre_acheteur, " · ".join(filter(None, [titre, description]))
+    elif titre_acheteur and titre_acheteur not in titre:
+        description = " · ".join(filter(None, [titre_acheteur, description]))
     return Avis(
         source="ted",
         source_id=numero,
         type=type_avis(premier_texte(n.get("notice-type"))),
-        titre=multilingue(n.get("notice-title")) or "(sans titre)",
+        titre=titre,
+        description=description,
         acheteur=multilingue(n.get("buyer-name")),
         ville=ville,
         departements=depts,
@@ -112,6 +128,7 @@ def premier_texte(v) -> str | None:
 
 class Ted(Source):
     nom = "ted"
+    version = 3  # v3 : titre et description de l'acheteur (anciens avis au titre générique)
     libelle = "TED (JOUE)"
 
     def requete_experte(self, depuis: date) -> str:
@@ -134,14 +151,21 @@ class Ted(Source):
             corps = {**corps, "iterationNextToken": jeton}
 
     def _collecter_requete(self, requete: str) -> Iterator[Avis]:
-        try:
-            notices = list(self._chercher(requete, CHAMPS))
-        except ErreurSource as e:
-            if "HTTP 400" not in str(e):
-                raise
-            # Un nom de champ refusé par l'API : on repasse avec le strict minimum.
-            self.avertir(f"champs refusés, repli sur les champs de base ({e})")
-            notices = list(self._chercher(requete, CHAMPS_MINIMUM))
+        notices = None
+        essais = [CHAMPS + CHAMPS_DESCRIPTIFS, CHAMPS, CHAMPS_MINIMUM]
+        if getattr(self, "_sans_descriptifs", False):
+            essais = essais[1:]
+        for i, champs in enumerate(essais):
+            try:
+                notices = list(self._chercher(requete, champs))
+                break
+            except ErreurSource as e:
+                if "HTTP 400" not in str(e) or i == len(essais) - 1:
+                    raise
+                # Un nom de champ refusé par l'API : on réessaie avec moins de champs.
+                if champs is essais[0] and not getattr(self, "_sans_descriptifs", False):
+                    self._sans_descriptifs = True
+                self.avertir(f"champs refusés, nouvel essai avec moins de champs ({e})")
         for n in notices:
             try:
                 yield normaliser(n)
