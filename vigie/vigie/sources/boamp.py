@@ -83,12 +83,19 @@ def normaliser(rec: dict) -> Avis:
             if montant:
                 break
 
+    description = None
+    if donnees:  # objet détaillé, où l'acheteur écrit notamment le montant des travaux
+        blocs = chercher_cles(donnees, re.compile(r"description|objet_complet|caracteristiques|quantite", re.I))
+        morceaux = list(dict.fromkeys(t.strip() for v in blocs for t in textes(v) if len(t.strip()) > 30))
+        description = " · ".join(morceaux)[:1500] or None
+
     url = _cle(rec, "url_avis") or f'https://www.boamp.fr/pages/avis/?q=idweb:"{idweb}"'
     return Avis(
         source="boamp",
         source_id=idweb,
         type=type_avis(nature, nature_lib),
         titre=str(_cle(rec, "objet") or "(sans objet)"),
+        description=description,
         acheteur=_cle(rec, "nomacheteur", "nom_acheteur"),
         departements=depts,
         cpv=cpv_dans(donnees) if donnees else [],
@@ -105,6 +112,7 @@ def normaliser(rec: dict) -> Avis:
 
 class Boamp(Source):
     nom = "boamp"
+    version = 2  # v2 : description détaillée (montant des travaux)
     libelle = "BOAMP"
 
     def _page(self, where: str, offset: int) -> dict:
