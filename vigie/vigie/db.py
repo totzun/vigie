@@ -87,9 +87,35 @@ def session(path=None):
         cx.close()
 
 
+COLONNES_AJOUTEES = {  # colonnes apparues après la première version : ajoutées à la volée
+    "travaux": "REAL",            # montant des travaux (€), lu dans le texte des avis
+    "travaux_extrait": "TEXT",    # phrase d'où vient ce montant
+    "travaux_source": "TEXT",     # uid de l'avis qui le donne (lui-même ou un avis lié)
+}
+
+
 def init(path=None) -> None:
     with session(path) as cx:
         cx.executescript(SCHEMA)
+        existantes = {r["name"] for r in cx.execute("PRAGMA table_info(avis)")}
+        nouvelles = [c for c in COLONNES_AJOUTEES if c not in existantes]
+        for col in nouvelles:
+            cx.execute(f"ALTER TABLE avis ADD COLUMN {col} {COLONNES_AJOUTEES[col]}")
+        if nouvelles:
+            calculer_travaux(cx)
+
+
+def calculer_travaux(cx) -> int:
+    """Lit le montant des travaux dans le texte de tous les avis déjà en base."""
+    from .honoraires import extraire_travaux
+    n = 0
+    for r in cx.execute("SELECT uid, titre, description FROM avis").fetchall():
+        v, extrait = extraire_travaux(" ".join(filter(None, [r["titre"], r["description"]])))
+        if v:
+            cx.execute("UPDATE avis SET travaux=?, travaux_extrait=?, travaux_source=uid WHERE uid=?",
+                       (v, extrait, r["uid"]))
+            n += 1
+    return n
 
 
 def _iso(v) -> str | None:
@@ -127,6 +153,10 @@ def upsert(cx: sqlite3.Connection, avis: Avis, raison: str) -> bool:
         "raison": raison,
         "mis_a_jour": now,
     }
+    from .honoraires import extraire_travaux
+    travaux, extrait = extraire_travaux(" ".join(filter(None, [valeurs["titre"], avis.description])))
+    if travaux:
+        valeurs.update(travaux=travaux, travaux_extrait=extrait, travaux_source=avis.uid)
     if existe:
         sets = ", ".join(f"{k}=:{k}" for k in valeurs if k != "uid")
         cx.execute(f"UPDATE avis SET {sets} WHERE uid=:uid", valeurs)

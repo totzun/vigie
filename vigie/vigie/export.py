@@ -21,7 +21,8 @@ CSS = Path(__file__).parent / "web" / "static" / "style.css"
 
 CHAMPS = ["uid", "source", "type", "titre", "acheteur", "description", "ville", "departements",
           "cpv", "procedure", "categorie", "date_publication", "date_limite", "montant", "offres",
-          "titulaires", "url", "raison", "doublon_de", "premiere_vue"]
+          "titulaires", "url", "raison", "doublon_de", "premiere_vue",
+          "travaux", "travaux_extrait", "travaux_source"]
 
 
 def lire_criteres_alertes(chemin: Path | None = None) -> dict | None:
@@ -47,8 +48,10 @@ def avis_a_exporter(cx) -> list[dict]:
     for r in lignes:
         a = {k: r[k] for k in CHAMPS if r[k] not in (None, "")}
         if r["type"] == "attribution":  # allège le fichier : champs inutiles pour l'affichage
-            for k in ("raison", "premiere_vue", "categorie" if r["source"] == "decp" else "_"):
+            for k in ("raison", "premiere_vue", "description", "categorie" if r["source"] == "decp" else "_"):
                 a.pop(k, None)
+        if a.get("travaux_source") == a["uid"]:
+            a.pop("travaux_source")   # montant lu dans l'avis lui-même
         if a.get("description") and len(a["description"]) > 700:
             a["description"] = a["description"][:700].rsplit(" ", 1)[0] + "…"
         a["departements"] = [d for d in (r["departements"] or "").split(",") if d]

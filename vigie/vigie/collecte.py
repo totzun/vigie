@@ -138,6 +138,9 @@ def tout_collecter(noms: list[str] | None = None, depuis: date | None = None,
         db.init()
         resultats = [collecter_source(n, depuis) for n in (noms or sources_actives())]
         marquer_doublons()
+        from .honoraires import relier
+        with db.session() as cx:
+            log.info("Montant des travaux repris d'un avis lié pour %s attributions", relier(cx))
         if alertes:
             from .alertes import envoyer_alertes
             try:
