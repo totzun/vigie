@@ -240,7 +240,7 @@ function blocTaux(a) {
   const r = taux(a), lie = a.travaux_source && a.travaux_source !== a.uid ? ETAT.parUid.get(a.travaux_source) : null;
   const origine = a.travaux_source && a.travaux_source !== a.uid
     ? `repris de l'avis lié ${lie ? `<a href="#/avis/${encodeURIComponent(lie.uid)}">« ${esc(lie.titre.slice(0, 80))} »</a>` : `(${esc(a.travaux_source)})`}`
-    : "lu dans cet avis";
+    : /^\[/.test(a.travaux_extrait || "") ? "lu dans le dossier de consultation" : "lu dans cet avis";
   return `<div class="boite bleue" style="margin-top:24px">
     <div class="surtitre" style="margin-bottom:6px">Taux d'honoraires</div>
     ${r != null ? `<p style="margin:0 0 6px;font-size:28px;font-weight:700">${pourcent(r)}</p>
