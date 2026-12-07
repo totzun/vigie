@@ -52,6 +52,14 @@ function libelleSource(s) {
   if (s.startsWith("atexo:")) return "Profil acheteur";
   return { boamp: "BOAMP", ted: "TED / JOUE", decp: "DECP", demo: "Démo" }[s] || s;
 }
+/* Taux d'honoraires : montant attribué à la MOE ÷ montant des travaux (plausible : 0,5 % à 30 %) */
+function taux(a) {
+  if (!a.montant || !a.travaux) return null;
+  const r = a.montant / a.travaux;
+  return r >= 0.005 && r <= 0.3 ? r : null;
+}
+const eurosExact = (v) => (v == null ? "—" : nombre(v) + " €");
+const pourcent = (r) => (r == null ? "—" : (r * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %");
 const mediane = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 /* ------------------------------------------------------------- stockage */
@@ -113,6 +121,7 @@ function filtrer(type, f) {
     }
     return true;
   }).map((a) => enrichir(a, c, fav));
+  if (f.taux === "oui") res = res.filter((a) => taux(a) != null);
   if (f.corresp === "forte") res = res.filter((a) => a.corresp.niveau === "forte");
   if (f.corresp === "oui") res = res.filter((a) => ["forte", "partielle"].includes(a.corresp.niveau));
   const tri = f.tri || (type === "appel" && (f.statut || "en_cours") === "en_cours" ? "limite" : "recent");
@@ -120,6 +129,7 @@ function filtrer(type, f) {
     limite: (a, b) => (a.date_limite || "9999").localeCompare(b.date_limite || "9999"),
     recent: (a, b) => (b.date_publication || "").localeCompare(a.date_publication || ""),
     montant: (a, b) => (b.montant ?? -1) - (a.montant ?? -1),
+    taux: (a, b) => (taux(b) ?? -1) - (taux(a) ?? -1),
   }[tri];
   return res.sort(cmp);
 }
@@ -133,7 +143,7 @@ function ligne(a) {
   const sous = [a.acheteur, a.ville && !(a.acheteur || "").includes(a.ville) ? a.ville : null].filter(Boolean).map(esc).join(" · ");
   const chiffres = a.type === "appel"
     ? `<div><div class="k">Date limite</div><div class="v">${dateFr(a.date_limite)}</div></div><div><div class="k">Délai</div><div class="v">${delai}</div></div>`
-    : `<div><div class="k">Montant</div><div class="v">${euros(a.montant)}</div></div><div><div class="k">Offres</div><div class="v">${nombre(a.offres)}</div></div><div><div class="k">Le</div><div class="v">${dateFr(a.date_publication)}</div></div>`;
+    : `<div><div class="k">Montant</div><div class="v">${euros(a.montant)}</div></div>${a.travaux ? `<div><div class="k">Travaux</div><div class="v">${euros(a.travaux)}</div></div>` : ""}${taux(a) != null ? `<div><div class="k">Taux</div><div class="v"><span class="badge partielle">${pourcent(taux(a))}</span></div></div>` : ""}<div><div class="k">Offres</div><div class="v">${nombre(a.offres)}</div></div><div><div class="k">Le</div><div class="v">${dateFr(a.date_publication)}</div></div>`;
   return `<div class="ligne"><div class="corps"><div class="meta">
       <span class="badge source">${esc(libelleSource(a.source))}</span>
       ${a.departements?.length ? `<span>${esc(a.departements.join(", "))}${a.regionsAvis.length ? " · " + esc(a.regionsAvis.join(", ")) : ""}</span>` : ""}
@@ -165,6 +175,7 @@ function pageAccueil() {
     <div><div class="n">${nombre(a12.length)}</div><div class="l">attributions sur 12 mois</div></div>
     <div><div class="n">${euros(mediane(a12.map((a) => a.montant).filter(Boolean)))}</div><div class="l">montant médian attribué</div></div>
     <div><div class="n">${nombre(mediane(a12.map((a) => a.offres).filter(Boolean)))}</div><div class="l">offres reçues (médiane)</div></div>
+    <div><div class="n">${pourcent(mediane(a12.map(taux).filter((x) => x != null)))}</div><div class="l">taux d'honoraires médian</div></div>
   </div>
   <div class="grille">
     <section><h2>${avec ? "Correspond à ma veille" : "Derniers appels en cours"}</h2>
@@ -198,10 +209,11 @@ function pageListe(type, f) {
     <label>Source<select name="source"><option value="">Toutes</option>${optionsSelect([["boamp", "BOAMP"], ["ted", "TED / JOUE"], ["decp", "DECP"], ["atexo", "Profils acheteurs"]], f.source)}</select></label>
     ${type === "appel" ? `<label>Statut<select name="statut">${optionsSelect([["en_cours", "En cours"], ["clos", "Clos (60 derniers jours)"], ["tous", "Tous"]], f.statut || "en_cours")}</select></label>` : ""}
     <label>Ma veille<select name="corresp"><option value="">Tout afficher</option>${optionsSelect([["oui", "Au moins un critère"], ["forte", "Tous mes critères"]], f.corresp)}</select></label>
-    <label>Tri<select name="tri"><option value="">Par défaut</option>${optionsSelect([["limite", "Date limite"], ["recent", "Plus récents"], ["montant", "Montant"]], f.tri)}</select></label>
+    ${type === "attribution" ? `<label>Taux d'honoraires<select name="taux"><option value="">Tous</option>${optionsSelect([["oui", "Avec taux calculé"]], f.taux)}</select></label>` : ""}
+    <label>Tri<select name="tri"><option value="">Par défaut</option>${optionsSelect([["limite", "Date limite"], ["recent", "Plus récents"], ["montant", "Montant"], ...(type === "attribution" ? [["taux", "Taux d'honoraires"]] : [])], f.tri)}</select></label>
     <button class="btn noir" type="submit">Filtrer</button>
   </form>
-  <p class="compteur">${nombre(res.length)} résultat${res.length > 1 ? "s" : ""}</p>
+  <p class="compteur">${nombre(res.length)} résultat${res.length > 1 ? "s" : ""}${type === "attribution" && res.length ? (() => { const t = res.map(taux).filter((x) => x != null); return t.length ? ` · taux d'honoraires médian ${pourcent(mediane(t))} sur ${nombre(t.length)} marché${t.length > 1 ? "s" : ""} où il est calculable` : ""; })() : ""}</p>
   <div class="liste">${listeOuVide(res.slice((page - 1) * PAR_PAGE, page * PAR_PAGE), "Aucun avis ne correspond à ces filtres.")}</div>
   ${pages > 1 ? `<nav class="pages" aria-label="Pages">${page > 1 ? `<a class="btn" href="${lienPage(page - 1)}">← Précédente</a>` : ""}
     <span class="btn" aria-current="page">Page ${page} / ${pages}</span>${page < pages ? `<a class="btn" href="${lienPage(page + 1)}">Suivante →</a>` : ""}</nav>` : '<div style="height:60px"></div>'}`;
@@ -214,12 +226,29 @@ function pageListe(type, f) {
 }
 
 function exporterCsv(res, type) {
-  const cols = ["titre", "acheteur", "departements", "procedure", "date_publication", "date_limite", "montant", "offres", "titulaires", "url"];
+  const cols = ["titre", "acheteur", "departements", "procedure", "date_publication", "date_limite", "montant", "travaux", "taux", "offres", "titulaires", "url"];
+  res = res.map((a) => ({ ...a, taux: taux(a) != null ? Math.round(taux(a) * 1000) / 10 : "" }));
   const cell = (v) => `"${String(Array.isArray(v) ? v.join(", ") : v ?? "").replace(/"/g, '""')}"`;
   const csv = "﻿" + [cols.join(";"), ...res.map((a) => cols.map((c) => cell(a[c])).join(";"))].join("\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const l = Object.assign(document.createElement("a"), { href: url, download: `vigie-${type}s-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.appendChild(l); l.click(); l.remove(); URL.revokeObjectURL(url);
+}
+
+function blocTaux(a) {
+  if (!a.travaux) return "";
+  const r = taux(a), lie = a.travaux_source && a.travaux_source !== a.uid ? ETAT.parUid.get(a.travaux_source) : null;
+  const origine = a.travaux_source && a.travaux_source !== a.uid
+    ? `repris de l'avis lié ${lie ? `<a href="#/avis/${encodeURIComponent(lie.uid)}">« ${esc(lie.titre.slice(0, 80))} »</a>` : `(${esc(a.travaux_source)})`}`
+    : "lu dans cet avis";
+  return `<div class="boite bleue" style="margin-top:24px">
+    <div class="surtitre" style="margin-bottom:6px">Taux d'honoraires</div>
+    ${r != null ? `<p style="margin:0 0 6px;font-size:28px;font-weight:700">${pourcent(r)}</p>
+      <p style="margin:0 0 10px" class="mono">${eurosExact(a.montant)} ÷ ${eurosExact(a.travaux)} de travaux</p>`
+      : a.type === "attribution" && a.montant ? `<p style="margin:0 0 10px">Montant attribué et montant des travaux trop éloignés pour donner un taux fiable (mission partielle, accord-cadre…).</p>`
+      : `<p style="margin:0 0 10px">Montant des travaux : <strong>${eurosExact(a.travaux)}</strong>. Le taux sera calculé quand le marché sera attribué.</p>`}
+    <p class="aide" style="margin:0">Montant des travaux ${origine} : « ${esc(a.travaux_extrait || "")} ».<br>
+    Taux indicatif : montants HT en général, mission complète ou partielle selon le marché.</p></div>`;
 }
 
 function pageAvis(uid) {
@@ -244,10 +273,12 @@ function pageAvis(uid) {
         <div><dt>Procédure</dt><dd>${esc(a.procedure || "—")}</dd></div>
         <div><dt>${a.type === "attribution" ? "Montant attribué" : "Montant indiqué"}</dt><dd>${euros(a.montant)}</dd></div>
         ${a.type === "attribution" ? `<div><dt>Offres reçues</dt><dd>${nombre(a.offres)}</dd></div>` : ""}
+        <div><dt>Montant des travaux</dt><dd>${eurosExact(a.travaux)}</dd></div>
         <div><dt>Lieu</dt><dd>${(a.departements || []).map((d) => `${esc(ETAT.etat.departements?.[d] || d)} (${esc(d)})`).join(", ") || "—"}</dd></div>
         <div><dt>Codes CPV</dt><dd class="mono" style="font-size:15px">${esc((a.cpv || []).join(", ") || "—")}</dd></div>
         <div><dt>Catégorie</dt><dd style="font-size:15px">${esc(a.categorie || "—")}</dd></div>
       </dl>
+      ${blocTaux(a)}
       ${a.titulaires ? `<div class="boite" style="margin-top:24px"><div class="surtitre" style="margin-bottom:6px">Lauréat${a.titulaires.includes(";") ? "s" : ""}</div><strong>${esc(a.titulaires)}</strong></div>` : ""}
       ${a.description ? `<div style="margin-top:24px"><div class="surtitre">Description</div><p style="margin:0;white-space:pre-line">${esc(a.description)}</p></div>` : ""}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:28px">
