@@ -39,6 +39,9 @@ class Avis:
     titulaires: list[str] = field(default_factory=list)
     url: str | None = None
     brut: dict | None = None       # données d'origine (débogage, fiche détaillée)
+    url_documents: str | None = None   # page où télécharger le dossier de consultation
+    procedure_id: str | None = None    # identifiant de procédure commun à l'appel et à l'attribution
+    avis_lies: list[str] = field(default_factory=list)  # uid des avis antérieurs cités
 
     @property
     def uid(self) -> str:

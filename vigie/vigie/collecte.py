@@ -141,6 +141,14 @@ def tout_collecter(noms: list[str] | None = None, depuis: date | None = None,
         from .honoraires import relier
         with db.session() as cx:
             log.info("Montant des travaux repris d'un avis lié pour %s attributions", relier(cx))
+        if noms is None and depuis is None:  # collecte complète : lecture des dossiers de consultation
+            from . import dce
+            try:
+                dce.traiter()
+                with db.session() as cx:
+                    relier(cx)
+            except Exception:  # noqa: BLE001
+                log.exception("Lecture des dossiers de consultation impossible")
         if alertes:
             from .alertes import envoyer_alertes
             try:

@@ -62,6 +62,21 @@ CREATE TABLE IF NOT EXISTS favoris (
     note TEXT,
     ajoute TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS dce_essais (     -- tentatives de lecture des dossiers de consultation
+    uid TEXT PRIMARY KEY,
+    quand TEXT NOT NULL,
+    statut TEXT NOT NULL,                     -- travaux, sans_montant, sans_document, erreur
+    detail TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sondes (         -- pages gardées pour diagnostic (quelques-unes)
+    cle TEXT PRIMARY KEY,
+    quand TEXT NOT NULL,
+    url TEXT,
+    statut TEXT,
+    contenu TEXT
+);
 """
 
 
@@ -91,6 +106,9 @@ COLONNES_AJOUTEES = {  # colonnes apparues après la première version : ajouté
     "travaux": "REAL",            # montant des travaux (€), lu dans le texte des avis
     "travaux_extrait": "TEXT",    # phrase d'où vient ce montant
     "travaux_source": "TEXT",     # uid de l'avis qui le donne (lui-même ou un avis lié)
+    "url_documents": "TEXT",      # page du dossier de consultation (DCE)
+    "procedure_id": "TEXT",       # identifiant de procédure (eForms), commun appel/attribution
+    "avis_lies": "TEXT",          # uid des avis antérieurs cités, séparés par des virgules
 }
 
 
@@ -101,8 +119,9 @@ def init(path=None) -> None:
         nouvelles = [c for c in COLONNES_AJOUTEES if c not in existantes]
         for col in nouvelles:
             cx.execute(f"ALTER TABLE avis ADD COLUMN {col} {COLONNES_AJOUTEES[col]}")
-        if nouvelles:
+        if "travaux" in nouvelles:
             calculer_travaux(cx)
+        cx.execute("CREATE INDEX IF NOT EXISTS avis_procedure ON avis(procedure_id)")
 
 
 def calculer_travaux(cx) -> int:
@@ -153,6 +172,8 @@ def upsert(cx: sqlite3.Connection, avis: Avis, raison: str) -> bool:
         "raison": raison,
         "mis_a_jour": now,
     }
+    valeurs.update(url_documents=avis.url_documents, procedure_id=avis.procedure_id,
+                   avis_lies=",".join(avis.avis_lies) or None)
     from .honoraires import extraire_travaux
     travaux, extrait = extraire_travaux(" ".join(filter(None, [valeurs["titre"], avis.description])))
     if travaux:
