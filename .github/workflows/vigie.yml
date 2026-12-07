@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 150
     environment:
       name: github-pages
-      url: ${{ steps.deploiement.outputs.page_url }}
+      url: ${{ steps.deploiement.outputs.page_url || steps.deploiement2.outputs.page_url }}
     env:
       VIGIE_DATA_DIR: ${{ github.workspace }}/data
       VIGIE_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
@@ -107,7 +107,18 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+      # GitHub met parfois quelques secondes à rendre le site téléversé visible
+      # (« No artifacts named github-pages were found ») : on attend, puis on réessaie.
+      - name: Laisser à GitHub le temps d'enregistrer le site
+        run: sleep 20
       - id: deploiement
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Nouvelle tentative de mise en ligne
+        if: steps.deploiement.outcome == 'failure'
+        run: sleep 60
+      - id: deploiement2
+        if: steps.deploiement.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
       - name: Garder la collecte planifiée active
