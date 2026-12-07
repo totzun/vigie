@@ -29,6 +29,10 @@ CHAMPS_MINIMUM = ["publication-number", "publication-date", "notice-title", "not
 # format (jusqu'à début 2024), dont le titre TED est générique : « France-Lyon: Études
 # techniques ». Demandés à part : si l'API les refuse, on continue sans eux.
 CHAMPS_DESCRIPTIFS = ["title-proc", "description-proc", "title-lot"]
+# Identifiant de procédure (commun à l'appel et à l'attribution) et adresse des documents.
+CHAMPS_LIENS = ["procedure-identifier", "document-url-lot"]
+# Du plus complet au plus sûr : si l'API refuse un champ, on descend d'un palier.
+PALIERS = [CHAMPS + CHAMPS_DESCRIPTIFS + CHAMPS_LIENS, CHAMPS + CHAMPS_DESCRIPTIFS, CHAMPS, CHAMPS_MINIMUM]
 
 TITRE_GENERIQUE = re.compile(r"^[A-ZÀ-Ý][\w'’ .-]*-[^:]{1,60}:\s")
 
@@ -118,6 +122,8 @@ def normaliser(n: dict) -> Avis:
         titulaires=[t for t in titulaires if t],
         url=lien(n, numero),
         brut=n,
+        url_documents=premier_texte(n.get("document-url-lot")),
+        procedure_id=premier_texte(n.get("procedure-identifier")),
     )
 
 
@@ -128,7 +134,7 @@ def premier_texte(v) -> str | None:
 
 class Ted(Source):
     nom = "ted"
-    version = 3  # v3 : titre et description de l'acheteur (anciens avis au titre générique)
+    version = 4  # v4 : identifiant de procédure et adresse des documents
     libelle = "TED (JOUE)"
 
     def requete_experte(self, depuis: date) -> str:
@@ -152,19 +158,18 @@ class Ted(Source):
 
     def _collecter_requete(self, requete: str) -> Iterator[Avis]:
         notices = None
-        essais = [CHAMPS + CHAMPS_DESCRIPTIFS, CHAMPS, CHAMPS_MINIMUM]
-        if getattr(self, "_sans_descriptifs", False):
-            essais = essais[1:]
-        for i, champs in enumerate(essais):
+        palier = getattr(self, "_palier", 0)
+        while True:
             try:
-                notices = list(self._chercher(requete, champs))
+                notices = list(self._chercher(requete, PALIERS[palier]))
                 break
             except ErreurSource as e:
-                if "HTTP 400" not in str(e) or i == len(essais) - 1:
+                if "HTTP 400" not in str(e) or palier == len(PALIERS) - 1:
                     raise
-                # Un nom de champ refusé par l'API : on réessaie avec moins de champs.
-                if champs is essais[0] and not getattr(self, "_sans_descriptifs", False):
-                    self._sans_descriptifs = True
+                # Un nom de champ refusé par l'API : on réessaie avec moins de champs,
+                # et on s'en souvient pour les requêtes suivantes.
+                palier += 1
+                self._palier = palier
                 self.avertir(f"champs refusés, nouvel essai avec moins de champs ({e})")
         for n in notices:
             try:

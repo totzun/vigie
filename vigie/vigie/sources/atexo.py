@@ -243,6 +243,7 @@ class Atexo(Source):
                         url=f"{base}/entreprise/consultation/{c['ref']}?orgAcronyme={c['org']}",
                         brut={**c, "plateforme": plateforme.get("nom", hote)},
                     )
+                    avis.url_documents = avis.url
                     retenu, _ = dans_perimetre(avis, perimetre)
                     if not retenu:
                         continue

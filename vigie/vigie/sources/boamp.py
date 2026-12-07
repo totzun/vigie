@@ -18,6 +18,7 @@ from .outils import chercher_cles, cpv_dans, liste, lire_date, lire_datetime, li
 API = "https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records"
 PAGE = 100
 OFFSET_MAX = 9900  # limite Opendatasoft (offset + limit <= 10 000)
+URL_RE = re.compile(r"https?://[^\s\"'<>]+", re.I)
 
 
 def _cle(d: dict, *noms):
@@ -89,6 +90,20 @@ def normaliser(rec: dict) -> Avis:
         morceaux = list(dict.fromkeys(t.strip() for v in blocs for t in textes(v) if len(t.strip()) > 30))
         description = " · ".join(morceaux)[:1500] or None
 
+    url_documents = None
+    if donnees:  # adresse des documents de la consultation (profil acheteur)
+        zones = chercher_cles(donnees, re.compile(r"CallForTendersDocumentReference|URL_DOCUMENT|"
+                                                   r"ADRESSE_DOCUMENT|URL_PROFIL", re.I)) or [donnees]
+        for z in zones:
+            for t in textes(z):
+                m = URL_RE.search(t)
+                if m and not re.search(r"boamp\.fr|europa\.eu|legifrance", m.group(0)):
+                    url_documents = m.group(0).rstrip(".,;)")
+                    break
+            if url_documents:
+                break
+    lies = [f"boamp:{x}" for x in liste(_cle(rec, "annonce_lie")) if x]
+
     url = _cle(rec, "url_avis") or f'https://www.boamp.fr/pages/avis/?q=idweb:"{idweb}"'
     return Avis(
         source="boamp",
@@ -107,12 +122,15 @@ def normaliser(rec: dict) -> Avis:
         titulaires=titulaires,
         url=url,
         brut={k: v for k, v in rec.items() if k not in ("donnees", "gestion")},
+        url_documents=url_documents,
+        procedure_id=_cle(rec, "contractfolderid"),
+        avis_lies=lies,
     )
 
 
 class Boamp(Source):
     nom = "boamp"
-    version = 2  # v2 : description détaillée (montant des travaux)
+    version = 3  # v3 : identifiant de procédure, avis liés, adresse du dossier de consultation
     libelle = "BOAMP"
 
     def _page(self, where: str, offset: int) -> dict:
